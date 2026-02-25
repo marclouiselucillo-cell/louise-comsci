@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ObjectTracker — Login</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;400;500;700&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:      #0a0c0f;
+      --panel:   #0f1318;
+      --border:  #1e2530;
+      --accent:  #00e5ff;
+      --accent2: #ff3d6b;
+      --text:    #c8d6e5;
+      --muted:   #4a5568;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Barlow', sans-serif;
+      font-weight: 300;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* scanline */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    /* animated grid bg */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 400px;
+      padding: 24px;
+    }
+
+    /* LOGO */
+    .logo {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 40px;
+    }
+
+    .logo-dot {
+      width: 10px; height: 10px;
+      background: var(--accent);
+      border-radius: 50%;
+      box-shadow: 0 0 12px var(--accent);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.6); }
+    }
+
+    .logo-text {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1.2rem;
+      color: var(--accent);
+      letter-spacing: 0.25em;
+    }
+
+    /* CARD */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 32px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scan 3s linear infinite;
+    }
+
+    @keyframes scan {
+      0%   { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .card-title {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 24px;
+    }
+
+    /* FORM */
+    .field { margin-bottom: 18px; }
+
+    .field label {
+      display: block;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      color: var(--muted);
+      margin-bottom: 7px;
+    }
+
+    .field input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-family: 'Barlow', sans-serif;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .field input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,229,255,0.08);
+    }
+
+    .field input::placeholder { color: var(--muted); }
+
+    /* error */
+    .field-error {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--accent2);
+      margin-top: 5px;
+      min-height: 16px;
+    }
+
+    /* forgot */
+    .forgot {
+      text-align: right;
+      margin-top: -10px;
+      margin-bottom: 18px;
+    }
+
+    .forgot a {
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+
+    .forgot a:hover { color: var(--accent); }
+
+    /* SUBMIT BTN */
+    .btn-primary {
+      width: 100%;
+      padding: 14px;
+      background: var(--accent);
+      border: none;
+      border-radius: 6px;
+      color: var(--bg);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.85rem;
+      letter-spacing: 0.15em;
+      cursor: pointer;
+      transition: opacity 0.2s, box-shadow 0.2s;
+      margin-top: 4px;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.9;
+      box-shadow: 0 0 20px rgba(0,229,255,0.3);
+    }
+
+    .btn-primary:active { opacity: 0.8; transform: scale(0.99); }
+
+    .btn-primary:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* ERROR BANNER */
+    .error-banner {
+      background: rgba(255,61,107,0.1);
+      border: 1px solid var(--accent2);
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--accent2);
+      margin-bottom: 18px;
+      display: none;
+    }
+
+    /* DIVIDER */
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 22px 0;
+    }
+
+    .divider::before,
+    .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .divider span {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--muted);
+    }
+
+    /* SIGNUP LINK */
+    .signup-row {
+      text-align: center;
+      margin-top: 22px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .signup-row a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .signup-row a:hover { text-decoration: underline; }
+
+    /* LOADING SPINNER */
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid rgba(10,12,15,0.4);
+      border-top-color: var(--bg);
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* footer */
+    .footer {
+      margin-top: 28px;
+      text-align: center;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.62rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <span class="logo-text">OBJECTTRACKER</span>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Sign in to your account</div>
+
+    <div class="error-banner" id="error-banner">Invalid email or password.</div>
+
+    <div class="field">
+      <label>Email Address</label>
+      <input type="email" id="email" placeholder="you@example.com" autocomplete="email"/>
+      <div class="field-error" id="email-error"></div>
+    </div>
+
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="password" placeholder="••••••••" autocomplete="current-password"/>
+      <div class="field-error" id="password-error"></div>
+    </div>
+
+    <div class="forgot">
+      <a href="#">Forgot password?</a>
+    </div>
+
+    <button class="btn-primary" id="login-btn" onclick="handleLogin()">
+      SIGN IN
+    </button>
+
+    <div class="divider"><span>NEW HERE?</span></div>
+
+    <div class="signup-row">
+      Don't have an account? <a href="signup.html">Create one</a>
+    </div>
+  </div>
+
+  <div class="footer">OBJECTTRACKER v1.0 · ESP32 BLE+GPS</div>
+</div>
+
+<script>
+  // ── Check if already logged in ───────────────────────────
+  const session = sessionStorage.getItem('ot_user');
+  if (session) window.location.href = 'tracker.html';
+
+  // ── Login handler ────────────────────────────────────────
+  function handleLogin() {
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const btn      = document.getElementById('login-btn');
+    const banner   = document.getElementById('error-banner');
+
+    // Clear errors
+    document.getElementById('email-error').textContent    = '';
+    document.getElementById('password-error').textContent = '';
+    banner.style.display = 'none';
+
+    // Validate
+    let valid = true;
+    if (!email || !email.includes('@')) {
+      document.getElementById('email-error').textContent = 'Enter a valid email address.';
+      valid = false;
+    }
+    if (!password || password.length < 6) {
+      document.getElementById('password-error').textContent = 'Password must be at least 6 characters.';
+      valid = false;
+    }
+    if (!valid) return;
+
+    // Loading state
+    btn.disabled   = true;
+    btn.innerHTML  = '<span class="spinner"></span>SIGNING IN...';
+
+    setTimeout(() => {
+      // Check against saved accounts
+      const accounts = JSON.parse(localStorage.getItem('ot_accounts') || '[]');
+      const match    = accounts.find(a => a.email === email && a.password === password);
+
+      if (match) {
+        sessionStorage.setItem('ot_user', JSON.stringify({ name: match.name, email: match.email }));
+        window.location.href = 'tracker.html';
+      } else {
+        banner.style.display = 'block';
+        btn.disabled  = false;
+        btn.innerHTML = 'SIGN IN';
+      }
+    }, 1200);
+  }
+
+  // Allow Enter key to submit
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter') handleLogin();
+  });
+</script>
+</body>
+</html>

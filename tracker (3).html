@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ObjectTracker</title>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;500;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #0a0c0f;
+      --panel: #0f1318;
+      --border: #1e2530;
+      --accent: #00e5ff;
+      --accent2: #ff3d6b;
+      --text: #c8d6e5;
+      --muted: #4a5568;
+      --glow: 0 0 20px rgba(0,229,255,0.15);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Barlow', sans-serif;
+      font-weight: 300;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── SCANLINE OVERLAY ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+      z-index: 1000;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+    }
+
+    .logo {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 1rem;
+      color: var(--accent);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-dot {
+      width: 8px; height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.6); }
+    }
+
+    .status-bar {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+      display: flex;
+      gap: 24px;
+    }
+
+    .status-bar span { display: flex; align-items: center; gap: 6px; }
+    .status-bar .online { color: #00e676; }
+    .status-bar .offline { color: var(--accent2); }
+
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 0;
+    }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      border-right: 1px solid var(--border);
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      background: var(--panel);
+    }
+
+    .section-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    /* DEVICE CARD */
+    .device-card {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .device-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scan 3s linear infinite;
+    }
+
+    @keyframes scan {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .device-name {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+
+    .device-id {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .signal-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      margin-top: 14px;
+    }
+
+    .signal-bars .bar {
+      width: 6px;
+      background: var(--border);
+      border-radius: 2px;
+      transition: background 0.3s;
+    }
+
+    .signal-bars .bar.active { background: var(--accent); }
+    .signal-bars .bar:nth-child(1) { height: 8px; }
+    .signal-bars .bar:nth-child(2) { height: 14px; }
+    .signal-bars .bar:nth-child(3) { height: 20px; }
+    .signal-bars .bar:nth-child(4) { height: 26px; }
+    .signal-bars .bar:nth-child(5) { height: 32px; }
+
+    .rssi-label {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--accent);
+      margin-left: 10px;
+      align-self: center;
+    }
+
+    /* COORDS */
+    .coords-block {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px 18px;
+    }
+
+    .coord-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .coord-row:last-child { border-bottom: none; }
+
+    .coord-key {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    .coord-val {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.85rem;
+      color: var(--accent);
+      transition: color 0.3s;
+    }
+
+    .coord-val.updated { color: #fff; }
+
+    /* BUZZ BUTTON */
+    .buzz-wrap { display: flex; flex-direction: column; gap: 10px; }
+
+    .buzz-btn {
+      width: 100%;
+      padding: 16px;
+      background: transparent;
+      border: 1px solid var(--accent2);
+      border-radius: 6px;
+      color: var(--accent2);
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.9rem;
+      letter-spacing: 0.15em;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+    }
+
+    .buzz-btn:hover {
+      background: rgba(255,61,107,0.1);
+      box-shadow: 0 0 20px rgba(255,61,107,0.25);
+    }
+
+    .buzz-btn:active { transform: scale(0.98); }
+
+    .buzz-btn.buzzing {
+      background: var(--accent2);
+      color: #fff;
+      box-shadow: 0 0 30px rgba(255,61,107,0.5);
+      animation: shake 0.4s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-4px); }
+      40% { transform: translateX(4px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+
+    .buzz-status {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-align: center;
+      min-height: 18px;
+      transition: color 0.3s;
+    }
+
+    /* LAST SEEN */
+    .last-seen {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+    }
+
+    .last-seen span { color: var(--text); }
+
+    /* REFRESH BAR */
+    .refresh-bar-wrap {
+      height: 2px;
+      background: var(--border);
+      border-radius: 1px;
+      overflow: hidden;
+    }
+
+    .refresh-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #0097a7);
+      border-radius: 1px;
+      width: 100%;
+      transform-origin: left;
+      animation: countdown 10s linear infinite;
+    }
+
+    @keyframes countdown {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+
+    /* ── MAP ── */
+    .map-wrap {
+      position: relative;
+      background: #06080b;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 600px;
+    }
+
+    .map-overlay {
+      position: absolute;
+      top: 16px; right: 16px;
+      background: rgba(10,12,15,0.85);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 16px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--muted);
+      backdrop-filter: blur(6px);
+      z-index: 500;
+      line-height: 1.8;
+    }
+
+    .map-overlay .hl { color: var(--accent); }
+
+    /* ── LEAFLET CUSTOM MARKER ── */
+    .custom-marker {
+      width: 16px; height: 16px;
+      background: var(--accent);
+      border: 2px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 0 12px rgba(0,229,255,0.8);
+      animation: markerPulse 2s ease-in-out infinite;
+    }
+
+    @keyframes markerPulse {
+      0%, 100% { box-shadow: 0 0 12px rgba(0,229,255,0.8); }
+      50% { box-shadow: 0 0 24px rgba(0,229,255,1), 0 0 40px rgba(0,229,255,0.4); }
+    }
+
+    /* Leaflet dark tiles */
+    .leaflet-tile { filter: brightness(0.5) saturate(0.4) hue-rotate(180deg); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 10px 32px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--muted);
+      background: var(--panel);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    @media (max-width: 768px) {
+      .main { grid-template-columns: 1fr; }
+      #map { min-height: 350px; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    OBJECTTRACKER
+  </div>
+  <div class="status-bar">
+    <span><span class="online" id="conn-dot">●</span> <span id="conn-label">CONNECTED</span></span>
+    <span id="user-label">ESP32-TAG-01</span>
+    <span><button onclick="logout()" style="background:none;border:1px solid #1e2530;border-radius:4px;color:#4a5568;font-family:'Share Tech Mono',monospace;font-size:0.65rem;padding:4px 10px;cursor:pointer;letter-spacing:0.1em;" onmouseover="this.style.color='#ff3d6b';this.style.borderColor='#ff3d6b'" onmouseout="this.style.color='#4a5568';this.style.borderColor='#1e2530'">LOGOUT</button></span>
+  </div>
+</header>
+
+<div class="main">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div>
+      <div class="section-label">Device</div>
+      <div class="device-card">
+        <div class="device-name">Tag Alpha</div>
+        <div class="device-id">MAC: A4:CF:12:7E:3B:91</div>
+        <div style="display:flex;align-items:center;margin-top:14px;">
+          <div class="signal-bars" id="signal-bars">
+            <div class="bar active"></div>
+            <div class="bar active"></div>
+            <div class="bar active"></div>
+            <div class="bar"></div>
+            <div class="bar"></div>
+          </div>
+          <div class="rssi-label" id="rssi-val">-62 dBm</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">GPS Coordinates</div>
+      <div class="coords-block">
+        <div class="coord-row">
+          <span class="coord-key">LAT</span>
+          <span class="coord-val" id="lat-val">14.599512</span>
+        </div>
+        <div class="coord-row">
+          <span class="coord-key">LNG</span>
+          <span class="coord-val" id="lng-val">120.984222</span>
+        </div>
+        <div class="coord-row">
+          <span class="coord-key">ALT</span>
+          <span class="coord-val" id="alt-val">21.4 m</span>
+        </div>
+        <div class="coord-row">
+          <span class="coord-key">ACCURACY</span>
+          <span class="coord-val" id="acc-val">±3.2 m</span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Buzzer Control</div>
+      <div class="buzz-wrap">
+        <button class="buzz-btn" id="buzz-btn" onclick="triggerBuzz()">
+          ▶ TRIGGER BUZZ
+        </button>
+        <div class="buzz-status" id="buzz-status">READY</div>
+      </div>
+    </div>
+
+    <div style="margin-top:auto;">
+      <div class="refresh-bar-wrap" id="refresh-bar-wrap">
+        <div class="refresh-bar" id="refresh-bar"></div>
+      </div>
+      <div class="last-seen" style="margin-top:10px;">
+        LAST UPDATE &nbsp;·&nbsp; <span id="last-time">just now</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- MAP -->
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="map-overlay">
+      <div>RANGE &nbsp;<span class="hl">30 m BLE</span></div>
+      <div>STATUS &nbsp;<span class="hl" id="range-status">IN RANGE</span></div>
+      <div>GPS &nbsp;&nbsp;&nbsp;<span class="hl" id="gps-source">WAITING...</span></div>
+      <div>TILES &nbsp;<span class="hl">OSM</span></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <span>OBJECTTRACKER v1.0 · ESP32 BLE+GPS</span>
+  <span id="footer-time"></span>
+</footer>
+
+<script>
+  // ── AUTH CHECK ───────────────────────────────────────────
+  const ot_user = sessionStorage.getItem('ot_user');
+  if (!ot_user) window.location.href = 'login.html';
+  const currentUser = ot_user ? JSON.parse(ot_user) : {};
+
+  function logout() {
+    sessionStorage.removeItem('ot_user');
+    window.location.href = 'login.html';
+  }
+
+  // Show user name in header
+  window.addEventListener('DOMContentLoaded', () => {
+    const el = document.getElementById('user-label');
+    if (el && currentUser.name) el.textContent = currentUser.name.toUpperCase();
+  });
+
+  // ── CONFIG ──────────────────────────────────────────────
+  // Change ESP32_IP to your ESP32's IP address shown in Serial Monitor
+  const ESP32_IP   = '10.169.166.42';
+  const BUZZ_URL   = `http://${ESP32_IP}/buzz`;
+  const GPS_URL    = `http://${ESP32_IP}/location`;
+  const REFRESH_MS = 10000;
+
+  // ── DEMO FALLBACK (used when GPS module is not connected) ─
+  const demoBase = { lat: 14.5995, lng: 120.9842, alt: 21.4, acc: 3.2, rssi: -62 };
+
+  // ── STATE ────────────────────────────────────────────────
+  let usingDemo = false;
+
+  // ── MAP INIT ─────────────────────────────────────────────
+  const map = L.map('map', { zoomControl: true }).setView([demoBase.lat, demoBase.lng], 17);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap'
+  }).addTo(map);
+
+  const markerIcon = L.divIcon({ className: 'custom-marker', iconSize: [16, 16] });
+  const marker = L.marker([demoBase.lat, demoBase.lng], { icon: markerIcon }).addTo(map);
+
+  const rangeCircle = L.circle([demoBase.lat, demoBase.lng], {
+    radius: 30,
+    color: '#00e5ff',
+    fillColor: '#00e5ff',
+    fillOpacity: 0.04,
+    weight: 1,
+    dashArray: '4 4'
+  }).addTo(map);
+
+  // ── FETCH LOCATION ───────────────────────────────────────
+  async function fetchLocation() {
+    try {
+      const res  = await fetch(GPS_URL);
+      const data = await res.json();
+
+      // If ESP32 responds but GPS has no fix yet
+      if (data.error) {
+        showDemoFallback();
+        return;
+      }
+
+      usingDemo = false;
+      updateUI(data);
+      setConnected(true);
+      document.getElementById('gps-source').textContent = 'LIVE GPS';
+      document.getElementById('gps-source').style.color = '#00e676';
+
+    } catch (e) {
+      // ESP32 unreachable (no GPS module yet) — use demo data
+      showDemoFallback();
+      setConnected(false);
+    }
+  }
+
+  function showDemoFallback() {
+    usingDemo = true;
+    const data = {
+      lat:  demoBase.lat  + (Math.random() - 0.5) * 0.0002,
+      lng:  demoBase.lng  + (Math.random() - 0.5) * 0.0002,
+      alt:  +(demoBase.alt  + (Math.random() - 0.5) * 0.5).toFixed(1),
+      acc:  +(demoBase.acc  + (Math.random() - 0.5) * 0.4).toFixed(1),
+      rssi: Math.round(demoBase.rssi + (Math.random() - 0.5) * 10)
+    };
+    updateUI(data);
+    document.getElementById('gps-source').textContent = 'SIMULATED';
+    document.getElementById('gps-source').style.color = '#ff3d6b';
+  }
+
+  function updateUI(data) {
+    // Coords
+    flash('lat-val', data.lat.toFixed(6));
+    flash('lng-val', data.lng.toFixed(6));
+    flash('alt-val', data.alt + ' m');
+    flash('acc-val', '±' + data.acc + ' m');
+
+    // Map
+    marker.setLatLng([data.lat, data.lng]);
+    rangeCircle.setLatLng([data.lat, data.lng]);
+    if (!usingDemo) map.panTo([data.lat, data.lng]);
+
+    // Signal
+    updateSignal(data.rssi);
+
+    // Last time
+    document.getElementById('last-time').textContent = new Date().toLocaleTimeString();
+
+    // Range check
+    document.getElementById('range-status').textContent =
+      data.rssi > -70 ? 'IN RANGE' : 'WEAK SIGNAL';
+    document.getElementById('range-status').style.color =
+      data.rssi > -70 ? '#00e5ff' : '#ff3d6b';
+
+    restartBar();
+  }
+
+  function flash(id, val) {
+    const el = document.getElementById(id);
+    el.textContent = val;
+    el.classList.add('updated');
+    setTimeout(() => el.classList.remove('updated'), 600);
+  }
+
+  function updateSignal(rssi) {
+    document.getElementById('rssi-val').textContent = rssi + ' dBm';
+    const bars = document.querySelectorAll('#signal-bars .bar');
+    const strength = rssi > -50 ? 5 : rssi > -60 ? 4 : rssi > -70 ? 3 : rssi > -80 ? 2 : 1;
+    bars.forEach((b, i) => b.classList.toggle('active', i < strength));
+  }
+
+  function setConnected(ok) {
+    document.getElementById('conn-dot').className = ok ? 'online' : 'offline';
+    document.getElementById('conn-label').textContent = ok ? 'CONNECTED' : 'DISCONNECTED';
+  }
+
+  // ── BUZZ ─────────────────────────────────────────────────
+  async function triggerBuzz() {
+    const btn    = document.getElementById('buzz-btn');
+    const status = document.getElementById('buzz-status');
+
+    btn.classList.add('buzzing');
+    btn.textContent      = '◼ BUZZING...';
+    status.textContent   = 'SIGNAL SENT';
+    status.style.color   = '#ff3d6b';
+
+    try {
+      await fetch(BUZZ_URL, { method: 'POST' });
+      status.textContent = 'COMMAND DELIVERED';
+      status.style.color = '#00e676';
+    } catch (e) {
+      status.textContent = 'DELIVERY FAILED';
+      status.style.color = '#ff3d6b';
+    }
+
+    setTimeout(() => {
+      btn.classList.remove('buzzing');
+      btn.textContent    = '▶ TRIGGER BUZZ';
+      status.textContent = 'READY';
+      status.style.color = '';
+    }, 2000);
+  }
+
+  // ── REFRESH BAR ──────────────────────────────────────────
+  function restartBar() {
+    const bar = document.getElementById('refresh-bar');
+    bar.style.animation = 'none';
+    void bar.offsetWidth;
+    bar.style.animation = `countdown ${REFRESH_MS / 1000}s linear forwards`;
+  }
+
+  // ── FOOTER CLOCK ─────────────────────────────────────────
+  function updateClock() {
+    document.getElementById('footer-time').textContent = new Date().toUTCString();
+  }
+
+  // ── START ────────────────────────────────────────────────
+  fetchLocation();
+  setInterval(fetchLocation, REFRESH_MS);
+  setInterval(updateClock, 1000);
+  updateClock();
+</script>
+</body>
+</html>
